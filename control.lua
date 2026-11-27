@@ -307,7 +307,7 @@ script.on_nth_tick(
       if not tank.valid then
         tanks[id] = nil
       else
-        local fluid = tank.fluidbox[1]
+        local fluid = tank.get_fluid(1)
 
         if fluid
             and fluid.amount > 0
@@ -322,16 +322,13 @@ script.on_nth_tick(
 
           if to_remove > 0 then
             local removed =
-                tank.remove_fluid({
-                  name = fluid.name,
-                  amount = to_remove
-                })
+                tank.remove_fluid(1, to_remove)
 
-            if removed > 0 then
+            if removed and removed.amount > 0 then
               Research.add_progress(
                 tank.force,
                 fluid.name,
-                removed
+                removed.amount
               )
             end
           end

@@ -31,24 +31,72 @@ local researchChest = table.deepcopy(data.raw["logistic-container"]["active-prov
 researchChest.name = "journey-research-chest"
 researchChest.minable.result = "journey-research-chest"
 researchChest.inventory_size = 48
-researchChest.animation.layers[1].tint = {
+local researchChestTint = {
   r = 0,
   g = 1,
   b = 1,
   a = 0.3
 }
 
+local function tint_sprite(sprite, tint)
+  if not sprite then
+    return
+  end
+
+  if sprite.layers then
+    for _, layer in pairs(sprite.layers) do
+      layer.tint = tint
+    end
+  else
+    sprite.tint = tint
+  end
+end
+
+local function tint_sprite_4way(sprite, tint)
+  if not sprite then
+    return
+  end
+
+  if sprite.north or sprite.east or sprite.south or sprite.west then
+    for _, direction in pairs({ "north", "east", "south", "west" }) do
+      tint_sprite(sprite[direction], tint)
+    end
+  elseif sprite.sheets then
+    for _, sheet in pairs(sprite.sheets) do
+      tint_sprite(sheet, tint)
+    end
+  elseif sprite.sheet then
+    tint_sprite(sprite.sheet, tint)
+  else
+    tint_sprite(sprite, tint)
+  end
+end
+
+tint_sprite_4way(researchChest.picture or researchChest.animation, researchChestTint)
+
 local researchChestItem = table.deepcopy(data.raw["item"]["wooden-chest"])
 local activeProviderChestItem = table.deepcopy(data.raw["item"]["active-provider-chest"])
 
 researchChestItem.name = "journey-research-chest"
-researchChestItem.icons = {
-  {
-    icon = activeProviderChestItem.icon,
-    icon_size = activeProviderChestItem.icon_size,
-    tint = { r = 0, g = 1, b = 1, a = 0.3 }
-  },
-}
+
+if activeProviderChestItem.icons then
+  researchChestItem.icons = table.deepcopy(activeProviderChestItem.icons)
+
+  for _, layer in pairs(researchChestItem.icons) do
+    layer.tint = researchChestTint
+  end
+else
+  researchChestItem.icons = {
+    {
+      icon = activeProviderChestItem.icon,
+      icon_size = activeProviderChestItem.icon_size or 64,
+      tint = researchChestTint
+    }
+  }
+end
+
+researchChestItem.icon = nil
+researchChestItem.icon_size = nil
 researchChestItem.place_result = researchChest.name
 
 local researchChestItemRecipe = {

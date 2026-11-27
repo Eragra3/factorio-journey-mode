@@ -19,10 +19,6 @@ end
 
 
 local function uses_furnace_category(recipe)
-  if recipe.category and furnace_categories[recipe.category] then
-    return true
-  end
-
   for _, category in pairs(recipe.categories or {}) do
     if furnace_categories[category] then
       return true
@@ -49,14 +45,12 @@ for name, recipe in pairs(data.raw.recipe) do
       end
 
       if #categories == 0 then
-        recipe.categories = nil
-        recipe.category = "crafting"
+        recipe.categories = { "crafting" }
       else
         recipe.categories = categories
-        recipe.category = nil
       end
     else
-      recipe.category = "crafting"
+      recipe.categories = { "crafting" }
     end
   end
 end
@@ -130,6 +124,27 @@ local function get_recipe_results(recipe)
   end
 
   return {}
+end
+
+
+local function get_product_output_amount(result)
+  local amount = result.amount
+
+  if not amount and result.amount_min and result.amount_max then
+    amount = (result.amount_min + result.amount_max) / 2
+  end
+
+  amount = amount or 1
+
+  local probability = result.independent_probability or 1
+  local shared_probability = result.shared_probability
+
+  if shared_probability then
+    probability = probability
+        * math.max(0, shared_probability.max - shared_probability.min)
+  end
+
+  return amount * probability
 end
 
 
@@ -208,7 +223,7 @@ for item_name, item in pairs(data.raw.item) do
     local free_recipe = {
       type = "recipe",
       name = recipe_name,
-      category = "crafting",
+      categories = { "crafting" },
       enabled = false,
       ingredients = {},
       results = {
@@ -267,7 +282,7 @@ for fluid_name, fluid in pairs(data.raw.fluid) do
     local free_recipe = {
       type = "recipe",
       name = recipe_name,
-      category = "oil-processing",
+      categories = { "oil-processing" },
       subgroup = "fluid-recipes",
       order = "0[free-fluid]-" .. (fluid.order or fluid_name),
       enabled = false,
@@ -317,15 +332,7 @@ end
 local function get_output_amount(recipe, item_name)
   for _, result in pairs(get_recipe_results(recipe)) do
     if result.name == item_name then
-      if result.amount then
-        return result.amount
-      end
-
-      if result.amount_min and result.amount_max then
-        return (result.amount_min + result.amount_max) / 2
-      end
-
-      return 1
+      return get_product_output_amount(result)
     end
   end
 
@@ -374,11 +381,7 @@ end
 
 
 local function get_recipe_categories(recipe)
-  if recipe.categories then
-    return recipe.categories
-  end
-
-  return { recipe.category or "crafting" }
+  return recipe.categories or { "crafting" }
 end
 
 
@@ -439,34 +442,31 @@ local function calculate_raw(item_name)
         )
 
 
-    local current = {}
+    if output > 0 then
+      local current = {}
 
+      for _, ingredient in pairs(
+        get_recipe_ingredients(recipe)
+      ) do
+        local ingredient_cost =
+            calculate_raw(
+              ingredient.name
+            )
 
-    for _, ingredient in pairs(
-      get_recipe_ingredients(recipe)
-    ) do
-      local ingredient_cost =
-          calculate_raw(
-            ingredient.name
-          )
+        add_cost(
+          current,
+          ingredient_cost,
+          ingredient.amount / output
+        )
+      end
 
+      local value = cost_value(current)
 
-      add_cost(
-        current,
-        ingredient_cost,
-        ingredient.amount / output
-      )
-    end
-
-
-    local value =
-        cost_value(current)
-
-
-    if value < best_value then
-      best_value = value
-      best_cost = current
-      best_recipe = recipe
+      if value < best_value then
+        best_value = value
+        best_cost = current
+        best_recipe = recipe
+      end
     end
   end
 
