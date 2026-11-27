@@ -389,7 +389,17 @@ end
 -- Recursive raw calculator
 --------------------------------------------------
 
-local function calculate_raw(item_name)
+local function calculate_raw(item_name, as_ingredient)
+  -- Free recipes are available as sources for ingredients, but should not
+  -- replace the ordinary recipe used to value the item itself.
+  if as_ingredient
+      and (items_with_free_recipes[item_name]
+        or fluids_with_free_recipes[item_name])
+  then
+    return {}
+  end
+
+
   if raw_cache[item_name] then
     return raw_cache[item_name]
   end
@@ -450,7 +460,8 @@ local function calculate_raw(item_name)
       ) do
         local ingredient_cost =
             calculate_raw(
-              ingredient.name
+              ingredient.name,
+              true
             )
 
         add_cost(
