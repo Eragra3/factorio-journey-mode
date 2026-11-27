@@ -173,6 +173,27 @@ data:extend {
 
 local FREE_RECIPE_TINT = { r = 0, g = 1, b = 1, a = 0.6 }
 
+local function get_recipe_main_product(recipe, results)
+  if not results then
+    return nil
+  end
+
+  local main_product =
+      recipe.main_product
+      or (recipe.normal and recipe.normal.main_product)
+      or (recipe.expensive and recipe.expensive.main_product)
+
+  if main_product then
+    for _, result in pairs(results) do
+      if result.name == main_product then
+        return result
+      end
+    end
+  end
+
+  return results[1]
+end
+
 local function get_recipe_icons(recipe)
   if recipe.icons then
     return table.deepcopy(recipe.icons)
@@ -191,8 +212,7 @@ local function get_recipe_icons(recipe)
       or (recipe.normal and recipe.normal.results)
       or (recipe.expensive and recipe.expensive.results)
 
-  local result = results and results[1]
-
+  local result = get_recipe_main_product(recipe, results)
 
   if not result then
     local result_name =

@@ -30,27 +30,37 @@ end
 
 
 for name, recipe in pairs(data.raw.recipe) do
-  if string.sub(name, 1, 13) == "journey-free-"
-      and uses_furnace_category(recipe)
-  then
-    -- Furnaces select recipes from their ingredients. The free clone has no
-    -- ingredients, so leave the original recipe available for normal smelting.
-    if recipe.categories then
-      local categories = {}
+  if string.sub(name, 1, 13) == "journey-free-" then
+    recipe.ingredients = {}
 
-      for _, category in pairs(recipe.categories) do
-        if not furnace_categories[category] then
-          table.insert(categories, category)
+    if recipe.normal then
+      recipe.normal.ingredients = {}
+    end
+
+    if recipe.expensive then
+      recipe.expensive.ingredients = {}
+    end
+
+    if uses_furnace_category(recipe) then
+      -- Furnaces select recipes from their ingredients. The free clone has no
+      -- ingredients, so leave the original recipe available for normal smelting.
+      if recipe.categories then
+        local categories = {}
+
+        for _, category in pairs(recipe.categories) do
+          if not furnace_categories[category] then
+            table.insert(categories, category)
+          end
         end
-      end
 
-      if #categories == 0 then
-        recipe.categories = { "crafting" }
+        if #categories == 0 then
+          recipe.categories = { "crafting" }
+        else
+          recipe.categories = categories
+        end
       else
-        recipe.categories = categories
+        recipe.categories = { "crafting" }
       end
-    else
-      recipe.categories = { "crafting" }
     end
   end
 end
@@ -124,6 +134,149 @@ local function get_recipe_results(recipe)
   end
 
   return {}
+end
+
+
+local function get_recipe_main_product(recipe, results)
+  local main_product =
+      recipe.main_product
+      or (recipe.normal and recipe.normal.main_product)
+      or (recipe.expensive and recipe.expensive.main_product)
+
+  if main_product then
+    for _, result in pairs(results) do
+      if result.name == main_product then
+        return result
+      end
+    end
+  end
+
+  return results[1]
+end
+
+
+local function get_recipe_icons(recipe)
+  if recipe.icons then
+    return table.deepcopy(recipe.icons)
+  end
+
+  if recipe.icon then
+    return {
+      { icon = recipe.icon, icon_size = recipe.icon_size or 64 }
+    }
+  end
+
+  local result = get_recipe_main_product(
+    recipe,
+    get_recipe_results(recipe)
+  )
+
+  if not result then
+    return nil
+  end
+
+  local result_type = result.type or "item"
+  local proto = data.raw[result_type] and data.raw[result_type][result.name]
+
+  if not proto and result_type == "item" then
+    for _, prototypes in pairs(data.raw) do
+      if type(prototypes) == "table" then
+        local candidate = prototypes[result.name]
+
+        if candidate and candidate.stack_size ~= nil then
+          proto = candidate
+          break
+        end
+      end
+    end
+  end
+
+  if not proto then
+    return nil
+  end
+
+  if proto.icons then
+    return table.deepcopy(proto.icons)
+  end
+
+  if proto.icon then
+    return {
+      { icon = proto.icon, icon_size = proto.icon_size or 64 }
+    }
+  end
+
+  return nil
+end
+
+
+local function create_free_recipe(name, recipe)
+  local free_recipe = table.deepcopy(recipe)
+  local base_order = recipe.order or name
+
+  free_recipe.name = "journey-free-" .. name
+  free_recipe.ingredients = {}
+
+  if free_recipe.normal then
+    free_recipe.normal.ingredients = {}
+  end
+
+  if free_recipe.expensive then
+    free_recipe.expensive.ingredients = {}
+  end
+
+  free_recipe.enabled = false
+  free_recipe.allow_as_intermediate = true
+  free_recipe.allow_intermediates = true
+  free_recipe.order = base_order .. "-0[free]"
+  free_recipe.localised_name =
+      { "", "Free ", free_recipe.localised_name or name }
+  recipe.order = base_order .. "-1[original]"
+
+  local icons = get_recipe_icons(recipe)
+
+  if icons then
+    for _, layer in pairs(icons) do
+      layer.tint = { r = 0, g = 1, b = 1, a = 0.6 }
+    end
+
+    free_recipe.icons = icons
+    free_recipe.icon = nil
+    free_recipe.icon_size = nil
+  end
+
+  if uses_furnace_category(free_recipe) then
+    local categories = {}
+
+    for _, category in pairs(free_recipe.categories or {}) do
+      if not furnace_categories[category] then
+        table.insert(categories, category)
+      end
+    end
+
+    free_recipe.categories =
+        #categories > 0 and categories or { "crafting" }
+  end
+
+  data:extend({ free_recipe })
+end
+
+
+local recipe_names_missing_free_clones = {}
+
+for name in pairs(data.raw.recipe) do
+  if string.sub(name, 1, 13) ~= "journey-free-"
+      and not data.raw.recipe["journey-free-" .. name]
+  then
+    table.insert(recipe_names_missing_free_clones, name)
+  end
+end
+
+for _, name in ipairs(recipe_names_missing_free_clones) do
+  local recipe = data.raw.recipe[name]
+
+  if recipe then
+    create_free_recipe(name, recipe)
+  end
 end
 
 
@@ -739,6 +892,27 @@ for fluid_name in pairs(data.raw.fluid) do
 end
 
 
+local free_recipes_by_product = {}
+
+for recipe_name, recipe in pairs(data.raw.recipe) do
+  if string.sub(recipe_name, 1, 13) == "journey-free-" then
+    for _, product in pairs(get_recipe_results(recipe)) do
+      local product_type = product.type or "item"
+
+      if product_type == "item" or product_type == "fluid" then
+        free_recipes_by_product[product.name] =
+            free_recipes_by_product[product.name] or {}
+
+        table.insert(
+          free_recipes_by_product[product.name],
+          recipe_name
+        )
+      end
+    end
+  end
+end
+
+
 --------------------------------------------------
 -- Export
 --------------------------------------------------
@@ -748,5 +922,10 @@ data:extend({
     type = "mod-data",
     name = "journey-cost-data",
     data = journey_costs
+  },
+  {
+    type = "mod-data",
+    name = "journey-free-recipe-map",
+    data = free_recipes_by_product
   }
 })

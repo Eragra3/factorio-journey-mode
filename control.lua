@@ -481,7 +481,6 @@ end
 
 local function get_journey_items(force, force_data)
   local progress = {}
-  local researched = {}
 
   for item, amount in pairs(force_data.progress) do
     progress[item] = amount
@@ -495,13 +494,17 @@ local function get_journey_items(force, force_data)
             or product.type == "fluid"
         then
           progress[product.name] = progress[product.name] or 0
-
-          if recipe.enabled then
-            researched[product.name] = true
-          end
         end
       end
     end
+  end
+
+
+  local free_recipe_map =
+      prototypes.mod_data["journey-free-recipe-map"]
+
+  for item in pairs(free_recipe_map and free_recipe_map.data or {}) do
+    progress[item] = progress[item] or 0
   end
 
 
@@ -509,7 +512,7 @@ local function get_journey_items(force, force_data)
   local researched_items = {}
 
   for item in pairs(progress) do
-    if researched[item] then
+    if Research.is_unlocked(force, item) then
       table.insert(researched_items, item)
     else
       table.insert(todo_items, item)

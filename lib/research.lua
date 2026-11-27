@@ -12,6 +12,19 @@ local FIXED_REQUIREMENTS = {
   ["100"] = 100
 }
 
+local function get_free_recipe_names(item)
+  local recipe_map = prototypes.mod_data["journey-free-recipe-map"]
+
+  local recipe_names = recipe_map and recipe_map.data[item]
+
+  if recipe_names and next(recipe_names) then
+    return recipe_names
+  end
+
+  -- Some mods name the recipe exactly after its product.
+  return { "journey-free-" .. item }
+end
+
 function Research.print_unlocked(item)
   local icon = ""
 
@@ -38,13 +51,9 @@ end
 
 
 function Research.has_recipe(force, item)
-  for name, recipe in pairs(force.recipes) do
-    if string.sub(name, 1, 13) == "journey-free-" then
-      for _, product in pairs(recipe.products or {}) do
-        if product.name == item then
-          return true
-        end
-      end
+  for _, recipe_name in pairs(get_free_recipe_names(item)) do
+    if force.recipes[recipe_name] then
+      return true
     end
   end
 
@@ -53,15 +62,11 @@ end
 
 
 function Research.is_unlocked(force, item)
-  for name, recipe in pairs(force.recipes) do
-    if string.sub(name, 1, 13) == "journey-free-" then
-      for _, product in pairs(recipe.products or {}) do
-        if product.name == item then
-          if recipe.enabled then
-            return true
-          end
-        end
-      end
+  for _, recipe_name in pairs(get_free_recipe_names(item)) do
+    local recipe = force.recipes[recipe_name]
+
+    if recipe and recipe.enabled then
+      return true
     end
   end
 
@@ -209,27 +214,18 @@ function Research.get_estimated_ticks(force, item_name)
 end
 
 function Research.unlock_item(force, item)
-  for name, recipe in pairs(force.recipes) do
-    if not recipe.enabled
-        and string.sub(name, 1, 13) == "journey-free-"
-    then
-      for _, product in pairs(recipe.products or {}) do
-        if product.name == item then
-          recipe.enabled = true
-          break
-        end
-      end
+  local unlocked = false
+
+  for _, recipe_name in pairs(get_free_recipe_names(item)) do
+    local recipe = force.recipes[recipe_name]
+
+    if recipe then
+      recipe.enabled = true
+      unlocked = recipe.enabled or unlocked
     end
   end
 
-
-  -- local original =
-  --     force.recipes[item]
-
-
-  -- if original then
-  --   original.enabled = false
-  -- end
+  return unlocked
 end
 
 function Research.add_progress(force, item, amount)
@@ -253,9 +249,9 @@ function Research.add_progress(force, item, amount)
 
 
   if data.progress[item] >= required then
-    Research.unlock_item(force, item)
+    local unlocked = Research.unlock_item(force, item)
 
-    if previous_progress < required then
+    if unlocked and previous_progress < required then
       Research.print_unlocked(item)
     end
   end
