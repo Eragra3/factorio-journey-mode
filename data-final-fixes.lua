@@ -292,6 +292,105 @@ for _, name in ipairs(recipe_names_missing_free_clones) do
 end
 
 
+-- Free recipes have no ingredients; keep them out of "Total raw" breakdowns.
+for name, recipe in pairs(data.raw.recipe) do
+  if string.sub(name, 1, 13) == "journey-free-" then
+    recipe.allow_decomposition = false
+  end
+end
+
+
+local intermediate_recipes_by_free_recipe = {}
+local intermediate_recipes_by_original_recipe = {}
+local recipe_names_with_free_clones = {}
+
+for name, recipe in pairs(data.raw.recipe) do
+  if string.sub(name, 1, 13) ~= "journey-free-"
+      and data.raw.recipe["journey-free-" .. name]
+  then
+    table.insert(recipe_names_with_free_clones, name)
+  end
+end
+
+
+local function has_hand_crafting_category(recipe)
+  for _, category in pairs(
+    recipe.categories or { recipe.category or "crafting" }
+  ) do
+    if category == "crafting" then
+      return true
+    end
+  end
+
+  return false
+end
+
+
+for _, name in ipairs(recipe_names_with_free_clones) do
+  local recipe = data.raw.recipe[name]
+  local free_recipe = data.raw.recipe["journey-free-" .. name]
+  local can_be_intermediate = recipe.allow_as_intermediate ~= false
+
+  -- The original remains directly craftable and usable by machines, but won't
+  -- be selected for automatic hand-crafting of intermediates.
+  recipe.allow_as_intermediate = false
+  free_recipe.allow_as_intermediate = true
+
+  if can_be_intermediate and has_hand_crafting_category(recipe) then
+    local intermediate_recipe = table.deepcopy(recipe)
+    local intermediate_name = "journey-intermediate-" .. name
+
+    while data.raw.recipe[intermediate_name] do
+      intermediate_name = intermediate_name .. "-fallback"
+    end
+
+    intermediate_recipe.name = intermediate_name
+    intermediate_recipe.categories = { "crafting" }
+    intermediate_recipe.category = nil
+    intermediate_recipe.hidden = true
+    intermediate_recipe.allow_as_intermediate = true
+    intermediate_recipe.allow_intermediates = true
+    intermediate_recipe.allow_decomposition = false
+
+    data:extend({ intermediate_recipe })
+    intermediate_recipes_by_free_recipe[free_recipe.name] =
+        intermediate_recipe.name
+    intermediate_recipes_by_original_recipe[name] =
+        intermediate_recipe.name
+  end
+end
+
+
+-- Tech-locked originals must unlock their hidden normal-cost fallback too.
+for _, technology in pairs(data.raw.technology or {}) do
+  local existing_unlocks = {}
+  local fallback_unlocks = {}
+
+  for _, effect in pairs(technology.effects or {}) do
+    if effect.type == "unlock-recipe" then
+      existing_unlocks[effect.recipe] = true
+
+      local fallback_recipe =
+          intermediate_recipes_by_original_recipe[effect.recipe]
+
+      if fallback_recipe then
+        fallback_unlocks[fallback_recipe] = true
+      end
+    end
+  end
+
+  for fallback_recipe in pairs(fallback_unlocks) do
+    if not existing_unlocks[fallback_recipe] then
+      technology.effects = technology.effects or {}
+      table.insert(technology.effects, {
+        type = "unlock-recipe",
+        recipe = fallback_recipe
+      })
+    end
+  end
+end
+
+
 local function get_product_output_amount(result)
   local amount = result.amount
 
@@ -997,5 +1096,10 @@ data:extend({
     type = "mod-data",
     name = "journey-free-recipe-map",
     data = free_recipes_by_product
+  },
+  {
+    type = "mod-data",
+    name = "journey-intermediate-recipe-map",
+    data = intermediate_recipes_by_free_recipe
   }
 })

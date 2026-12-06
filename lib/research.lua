@@ -25,6 +25,47 @@ local function get_free_recipe_names(item)
   return { "journey-free-" .. item }
 end
 
+
+function Research.sync_intermediate_recipes(force, item)
+  local recipe_map =
+      prototypes.mod_data["journey-intermediate-recipe-map"]
+  local intermediate_recipes =
+      recipe_map and recipe_map.data or {}
+
+  local function sync_recipe(free_recipe_name, intermediate_recipe_name)
+    local free_recipe = force.recipes[free_recipe_name]
+    local intermediate_recipe = force.recipes[intermediate_recipe_name]
+    local original_recipe_name =
+        string.sub(free_recipe_name, 14)
+    local original_recipe = force.recipes[original_recipe_name]
+
+    if free_recipe and intermediate_recipe and original_recipe then
+      intermediate_recipe.enabled =
+          original_recipe.enabled and not free_recipe.enabled
+    end
+  end
+
+  if item then
+    for _, free_recipe_name in pairs(get_free_recipe_names(item)) do
+      local intermediate_recipe_name =
+          intermediate_recipes[free_recipe_name]
+
+      if intermediate_recipe_name then
+        sync_recipe(free_recipe_name, intermediate_recipe_name)
+      end
+    end
+
+    return
+  end
+
+  for free_recipe_name, intermediate_recipe_name
+      in pairs(intermediate_recipes)
+  do
+    sync_recipe(free_recipe_name, intermediate_recipe_name)
+  end
+end
+
+
 function Research.print_unlocked(item)
   local icon = ""
 
@@ -230,6 +271,8 @@ function Research.unlock_item(force, item)
       unlocked = recipe.enabled or unlocked
     end
   end
+
+  Research.sync_intermediate_recipes(force, item)
 
   return unlocked
 end

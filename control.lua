@@ -229,6 +229,10 @@ end
 script.on_init(function()
   storage.research_chests = {}
   storage.research_fluid_tanks = {}
+
+  for _, force in pairs(game.forces) do
+    Research.sync_intermediate_recipes(force)
+  end
 end)
 
 
@@ -248,9 +252,27 @@ script.on_configuration_changed(function()
       end
     end
 
+    Research.sync_intermediate_recipes(force)
     queue_journey_gui_full_update(force)
   end
 end)
+
+
+script.on_event(
+  {
+    defines.events.on_research_finished,
+    defines.events.on_force_created
+  },
+  function(event)
+    local force =
+        event.force
+        or (event.research and event.research.force)
+
+    if force then
+      Research.sync_intermediate_recipes(force)
+    end
+  end
+)
 
 
 script.on_event(
