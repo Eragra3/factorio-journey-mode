@@ -854,6 +854,15 @@ local function get_journey_row_name(item, researched)
 end
 
 
+local function get_journey_item_row(scroll, item, researched)
+  local group = get_journey_item_group(item)
+  local category =
+      scroll[get_journey_category_container_name(group.name, researched)]
+
+  return category and category[get_journey_row_name(item, researched)]
+end
+
+
 local function is_current_journey_item_row(row)
   local details = row and row.journey_item_details
 
@@ -1381,19 +1390,19 @@ local function remove_journey_item_row(
     empty_message_name,
     empty_message
   )
-  local row = scroll[get_journey_row_name(item, researched)]
-
-  if not row then
-    return
-  end
-
-
   local group = get_journey_item_group(item)
   local category =
       scroll[get_journey_category_container_name(
         group.name,
         researched
       )]
+  local row =
+      category and category[get_journey_row_name(item, researched)]
+
+  if not row then
+    return
+  end
+
 
   row.destroy()
 
@@ -1428,12 +1437,12 @@ local function update_journey_item_in_gui(player, item)
   local in_progress_scroll = tabs.journey_in_progress
   local researched_scroll = tabs.journey_researched
   local in_progress_row =
-      in_progress_scroll[get_journey_row_name(item, false)]
+      get_journey_item_row(in_progress_scroll, item, false)
   local researched_tab_populated =
       #researched_scroll.children > 0
   local researched_row =
       researched_tab_populated
-      and researched_scroll[get_journey_row_name(item, true)]
+      and get_journey_item_row(researched_scroll, item, true)
   local summary_scroll = tabs.journey_summary
   local summary_populated =
       #summary_scroll.children > 0
