@@ -66,21 +66,6 @@ for name, recipe in pairs(data.raw.recipe) do
 end
 
 
-for name, free_recipe in pairs(data.raw.recipe) do
-  if string.sub(name, 1, 13) == "journey-free-" then
-    local original_name = string.sub(name, 14)
-    local original_recipe = data.raw.recipe[original_name]
-
-    if original_recipe and not uses_furnace_category(original_recipe) then
-      local base_order = original_recipe.order or original_name
-
-      free_recipe.order = base_order .. "-0[free]"
-      original_recipe.order = base_order .. "-1[original]"
-    end
-  end
-end
-
-
 --------------------------------------------------
 -- Recipe helpers and index
 --------------------------------------------------
@@ -211,7 +196,6 @@ end
 
 local function create_free_recipe(name, recipe)
   local free_recipe = table.deepcopy(recipe)
-  local base_order = recipe.order or name
   local has_fluid_product = false
 
   for _, product in pairs(get_recipe_results(recipe)) do
@@ -249,10 +233,8 @@ local function create_free_recipe(name, recipe)
         #categories > 0 and categories or { "crafting" }
   end
 
-  free_recipe.order = base_order .. "-0[free]"
   free_recipe.localised_name =
       { "", "Free ", free_recipe.localised_name or name }
-  recipe.order = base_order .. "-1[original]"
 
   local icons = get_recipe_icons(recipe)
 
@@ -386,6 +368,35 @@ for _, technology in pairs(data.raw.technology or {}) do
         type = "unlock-recipe",
         recipe = fallback_recipe
       })
+    end
+  end
+end
+
+
+-- Apply paired ordering after every recipe clone has been generated.
+for name, free_recipe in pairs(data.raw.recipe) do
+  if string.sub(name, 1, 13) == "journey-free-" then
+    local original_name = string.sub(name, 14)
+    local original_recipe = data.raw.recipe[original_name]
+
+    if original_recipe and not uses_furnace_category(original_recipe) then
+      local results = get_recipe_results(original_recipe)
+      local main_product =
+          get_recipe_main_product(original_recipe, results)
+      local product_type =
+          main_product and (main_product.type or "item")
+      local product =
+          main_product
+          and data.raw[product_type]
+          and data.raw[product_type][main_product.name]
+      local base_order =
+          original_recipe.order
+          or (product and product.order)
+          or original_name
+
+      free_recipe.subgroup = original_recipe.subgroup
+      free_recipe.order = base_order .. "-a[free]"
+      original_recipe.order = base_order .. "-b[original]"
     end
   end
 end
