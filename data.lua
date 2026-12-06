@@ -171,8 +171,6 @@ data:extend {
 
 -- FREE RECIPIES
 
-local FREE_RECIPE_TINT = { r = 0, g = 1, b = 1, a = 0.6 }
-
 local function get_recipe_main_product(recipe, results)
   if not results then
     return nil
@@ -276,10 +274,6 @@ for _, name in pairs(recipe_names) do
   local icons = get_recipe_icons(recipe)
 
   if icons then
-    for _, layer in pairs(icons) do
-      layer.tint = FREE_RECIPE_TINT
-    end
-
     free_recipe.icons = icons
     free_recipe.icon = nil
     free_recipe.icon_size = nil

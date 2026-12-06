@@ -212,6 +212,14 @@ end
 local function create_free_recipe(name, recipe)
   local free_recipe = table.deepcopy(recipe)
   local base_order = recipe.order or name
+  local has_fluid_product = false
+
+  for _, product in pairs(get_recipe_results(recipe)) do
+    if product.type == "fluid" then
+      has_fluid_product = true
+      break
+    end
+  end
 
   free_recipe.name = "journey-free-" .. name
   free_recipe.ingredients = {}
@@ -227,22 +235,6 @@ local function create_free_recipe(name, recipe)
   free_recipe.enabled = false
   free_recipe.allow_as_intermediate = true
   free_recipe.allow_intermediates = true
-  free_recipe.order = base_order .. "-0[free]"
-  free_recipe.localised_name =
-      { "", "Free ", free_recipe.localised_name or name }
-  recipe.order = base_order .. "-1[original]"
-
-  local icons = get_recipe_icons(recipe)
-
-  if icons then
-    for _, layer in pairs(icons) do
-      layer.tint = { r = 0, g = 1, b = 1, a = 0.6 }
-    end
-
-    free_recipe.icons = icons
-    free_recipe.icon = nil
-    free_recipe.icon_size = nil
-  end
 
   if uses_furnace_category(free_recipe) then
     local categories = {}
@@ -255,6 +247,26 @@ local function create_free_recipe(name, recipe)
 
     free_recipe.categories =
         #categories > 0 and categories or { "crafting" }
+  end
+
+  free_recipe.order = base_order .. "-0[free]"
+  free_recipe.localised_name =
+      { "", "Free ", free_recipe.localised_name or name }
+  recipe.order = base_order .. "-1[original]"
+
+  local icons = get_recipe_icons(recipe)
+
+  if icons then
+    free_recipe.icons = icons
+    free_recipe.icon = nil
+    free_recipe.icon_size = nil
+  end
+
+  -- Keep the source category for fluid products; forcing those into crafting
+  -- makes otherwise valid recipes fail prototype validation.
+  if has_fluid_product then
+    free_recipe.categories =
+        recipe.categories or { recipe.category or "oil-processing" }
   end
 
   data:extend({ free_recipe })
@@ -321,9 +333,29 @@ end
 --------------------------------------------------
 
 local items_with_free_recipes = {}
+local items_with_craftable_free_recipes = {}
 local fluids_with_free_recipes = {}
 
+local function has_crafting_category(recipe)
+  if recipe.hide_from_player_crafting or recipe.hidden then
+    return false
+  end
+
+  for _, category in pairs(
+    recipe.categories or { recipe.category or "crafting" }
+  ) do
+    if category == "crafting" then
+      return true
+    end
+  end
+
+  return false
+end
+
+
 local function mark_free_recipe_products(recipe)
+  local craftable_in_crafting_category =
+      has_crafting_category(recipe)
   local result_sets = {
     recipe.results,
     recipe.normal and recipe.normal.results,
@@ -336,6 +368,10 @@ local function mark_free_recipe_products(recipe)
 
       if product_type == "item" then
         items_with_free_recipes[result.name] = true
+
+        if craftable_in_crafting_category then
+          items_with_craftable_free_recipes[result.name] = true
+        end
       elseif product_type == "fluid" then
         fluids_with_free_recipes[result.name] = true
       end
@@ -352,6 +388,10 @@ local function mark_free_recipe_products(recipe)
   for _, result in pairs(singular_results) do
     if result then
       items_with_free_recipes[result] = true
+
+      if craftable_in_crafting_category then
+        items_with_craftable_free_recipes[result] = true
+      end
     end
   end
 end
@@ -365,7 +405,7 @@ end
 
 
 for item_name, item in pairs(data.raw.item) do
-  if not items_with_free_recipes[item_name] then
+  if not items_with_craftable_free_recipes[item_name] then
     local recipe_name = "journey-free-item-" .. item_name
 
     while data.raw.recipe[recipe_name] do
@@ -405,16 +445,13 @@ for item_name, item in pairs(data.raw.item) do
 
 
     if icons then
-      for _, layer in pairs(icons) do
-        layer.tint = { r = 0, g = 1, b = 1, a = 0.6 }
-      end
-
       free_recipe.icons = icons
     end
 
 
     data:extend({ free_recipe })
     items_with_free_recipes[item_name] = true
+    items_with_craftable_free_recipes[item_name] = true
   end
 end
 
@@ -468,16 +505,49 @@ for fluid_name, fluid in pairs(data.raw.fluid) do
 
 
     if icons then
-      for _, layer in pairs(icons) do
-        layer.tint = { r = 0, g = 1, b = 1, a = 0.6 }
-      end
-
       free_recipe.icons = icons
     end
 
 
     data:extend({ free_recipe })
     fluids_with_free_recipes[fluid_name] = true
+  end
+end
+
+
+local signal_f =
+    data.raw["virtual-signal"]
+    and data.raw["virtual-signal"]["signal-F"]
+local free_badge_icon =
+    signal_f and signal_f.icon
+    or "__base__/graphics/icons/signal/signal_F.png"
+local free_badge_icon_size =
+    signal_f and signal_f.icon_size or 64
+
+local function add_free_recipe_badge(recipe)
+  local icons = get_recipe_icons(recipe)
+
+  if not icons then
+    return
+  end
+
+  table.insert(icons, {
+    icon = free_badge_icon,
+    icon_size = free_badge_icon_size,
+    scale = 0.38,
+    shift = { -18, -18 },
+    tint = { r = 0.55, g = 1, b = 0.55, a = 1 }
+  })
+
+  recipe.icons = icons
+  recipe.icon = nil
+  recipe.icon_size = nil
+end
+
+
+for name, recipe in pairs(data.raw.recipe) do
+  if string.sub(name, 1, 13) == "journey-free-" then
+    add_free_recipe_badge(recipe)
   end
 end
 

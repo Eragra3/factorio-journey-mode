@@ -62,15 +62,21 @@ end
 
 
 function Research.is_unlocked(force, item)
+  local found_recipe = false
+
   for _, recipe_name in pairs(get_free_recipe_names(item)) do
     local recipe = force.recipes[recipe_name]
 
-    if recipe and recipe.enabled then
-      return true
+    if recipe then
+      found_recipe = true
+
+      if not recipe.enabled then
+        return false
+      end
     end
   end
 
-  return false
+  return found_recipe
 end
 
 function Research.get_force_data(force)
