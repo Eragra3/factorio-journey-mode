@@ -2,6 +2,7 @@ local Research = require("lib.research")
 
 local pending_journey_gui_updates = {}
 local flush_pending_journey_gui_updates
+local startup_journey_recheck_pending = true
 
 
 local function queue_journey_gui_item_update(force, item)
@@ -28,6 +29,33 @@ local function queue_journey_gui_full_update(force)
     full = true,
     items = {}
   }
+end
+
+
+local function recheck_force_progress(force)
+  local data = Research.get_force_data(force)
+  local unlocked_count = 0
+
+  for item, progress in pairs(data.progress) do
+    if not Research.is_unlocked(force, item)
+        and progress >= Research.get_required_count(item, force)
+    then
+      local unlocked = Research.unlock_item(force, item)
+
+      if unlocked then
+        unlocked_count = unlocked_count + 1
+        Research.print_unlocked(item)
+      end
+    end
+  end
+
+  Research.sync_intermediate_recipes(force)
+
+  if unlocked_count > 0 then
+    queue_journey_gui_full_update(force)
+  end
+
+  return unlocked_count
 end
 
 
@@ -171,31 +199,8 @@ commands.add_command(
     end
 
 
-    local data =
-        Research.get_force_data(player.force)
-
-
-    local unlocked_count = 0
-
-    for item, progress in pairs(data.progress) do
-      if not Research.is_unlocked(player.force, item) then
-        local required =
-            Research.get_required_count(item, player.force)
-
-
-        if progress >= required then
-          Research.unlock_item(player.force, item)
-
-          unlocked_count = unlocked_count + 1
-
-          Research.print_unlocked(item)
-        end
-      end
-    end
-
-    if unlocked_count > 0 then
-      queue_journey_gui_full_update(player.force)
-    end
+    local unlocked_count =
+        recheck_force_progress(player.force)
 
 
     player.print(
@@ -317,6 +322,14 @@ script.on_event(
 script.on_nth_tick(
   60,
   function()
+    if startup_journey_recheck_pending then
+      startup_journey_recheck_pending = false
+
+      for _, force in pairs(game.forces) do
+        recheck_force_progress(force)
+      end
+    end
+
     local chests = get_research_chests()
 
     for id, chest in pairs(chests) do
@@ -779,7 +792,7 @@ local function update_journey_item_row(row, force, item, progress, researched)
         Research.get_estimated_ticks(force, item)
 
     if not estimated_ticks then
-      return "ETA: measuring..."
+      return "ETA: ∞"
     end
 
 
@@ -810,8 +823,8 @@ local function update_journey_item_row(row, force, item, progress, researched)
       return details.add({
         type = "label",
         name = "journey_estimated_time",
-        caption = "ETA: ?",
-        tooltip = "Estimated from the average progress rate observed since tracking began."
+        caption = "ETA: ∞",
+        tooltip = "ETA is based on the observed research progress rate. ∞ means no rate can be measured yet."
       })
     end)
 
@@ -828,7 +841,7 @@ local function update_journey_item_row(row, force, item, progress, researched)
   end
 
   if estimated_time then
-    local caption = estimate_ok and estimate_caption or "ETA: ?"
+    local caption = estimate_ok and estimate_caption or "ETA: ∞"
 
     if estimated_time.caption ~= caption then
       local caption_updated = pcall(function()
@@ -837,7 +850,7 @@ local function update_journey_item_row(row, force, item, progress, researched)
 
       if not caption_updated then
         pcall(function()
-          estimated_time.caption = "ETA: ?"
+          estimated_time.caption = "ETA: ∞"
         end)
       end
     end
@@ -957,10 +970,10 @@ local function add_journey_item_row(scroll, force, item, progress, researched)
 
   local estimated_time =
       details.add({
-        type = "label",
-        name = "journey_estimated_time",
-        caption = "ETA: measuring...",
-        tooltip = "Estimated from the average progress rate observed since tracking began."
+      type = "label",
+      name = "journey_estimated_time",
+      caption = "ETA: ∞",
+      tooltip = "ETA is based on the observed research progress rate. ∞ means no rate can be measured yet."
       })
 
   estimated_time.style.width = 110
