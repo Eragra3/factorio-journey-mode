@@ -239,7 +239,7 @@ function Research.add_progress(force, item, amount)
 
 
   if Research.is_unlocked(force, item) then
-    return
+    return false, false
   end
 
 
@@ -250,17 +250,25 @@ function Research.add_progress(force, item, amount)
   local previous_progress =
       data.progress[item] or 0
 
-  data.progress[item] =
+  local new_progress =
       math.min(previous_progress + amount, required)
+
+  data.progress[item] = new_progress
+  local progress_changed =
+      new_progress ~= previous_progress
+  local unlocked = false
 
 
   if data.progress[item] >= required then
-    local unlocked = Research.unlock_item(force, item)
+    unlocked = Research.unlock_item(force, item)
 
     if unlocked and previous_progress < required then
       Research.print_unlocked(item)
     end
   end
+
+
+  return progress_changed, unlocked
 end
 
 return Research
